@@ -1,0 +1,56 @@
+# Publishes ZanAuth to nuget.org when a version tag such as v2026.12.0 is pushed.
+# No stored token: nuget.org's trusted publishing swaps this run's identity for a short-lived key.
+# Set up once on nuget.org: add a trusted publishing policy for this repository and this file
+# (publish.yml). The nuget.org user name below is the one that owns the package; it is not a secret.
+# The first version is published by hand: the first step ends the job green when the
+# project's version is already on nuget.org, and fails on any other answer.
+name: Publish
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Stop when this version is already on nuget.org
+        id: registry
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' ZanAuth/ZanAuth.csproj)
+          answer="$RUNNER_TEMP/nuget-versions.json"
+          status=$(curl -sS -o "$answer" -w '%{http_code}' https://api.nuget.org/v3-flatcontainer/zanauth/index.json)
+          if [ "$status" = 200 ] && jq -e --arg version "$version" '.versions | index($version | ascii_downcase)' "$answer" > /dev/null; then
+            echo "ZanAuth $version is already on nuget.org, so there is nothing to publish."
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          elif [ "$status" = 200 ] || [ "$status" = 404 ]; then
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "nuget.org answered $status, so the job cannot tell whether ZanAuth $version is on it." >&2
+            exit 1
+          fi
+      - if: steps.registry.outputs.published != 'true'
+        run: dotnet run --project tests/Offline
+      - name: Check the tag matches the package version
+        if: steps.registry.outputs.published != 'true'
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' ZanAuth/ZanAuth.csproj)
+          test "v$version" = "$GITHUB_REF_NAME"
+      - if: steps.registry.outputs.published != 'true'
+        run: dotnet pack ZanAuth/ZanAuth.csproj --configuration Release --output out -p:ContinuousIntegrationBuild=true
+      - if: steps.registry.outputs.published != 'true'
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: login
+        with:
+          user: zanhosting
+      - if: steps.registry.outputs.published != 'true'
+        run: dotnet nuget push "out/*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json

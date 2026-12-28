@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>ZanAuth</PackageId>
+    <Version>2026.12.0</Version>
+    <Authors>ZanHosting Corporation</Authors>
+    <Description>Official ZanAuth SDK for .NET: OAuth 2.0 sign-in with PKCE, local token verification, machine tokens, and the ZanAuth API using only the .NET standard library.</Description>
+    <PackageTags>zanauth;oauth;oidc;openid-connect;authentication;pkce;jwt;sign-in</PackageTags>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://zanauth.com</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/zanhosting/zanauth-dotnet</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Members and parameters that have no comment yet. -->
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../README.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="Offline" />
+  </ItemGroup>
+</Project>

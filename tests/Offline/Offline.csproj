@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../ZanAuth/ZanAuth.csproj" />
+    <None Include="testdata/*.json;broken-tokens.json;refused-input.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
