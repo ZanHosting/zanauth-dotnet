@@ -104,6 +104,8 @@ foreach (var alg in new[] { "ES256", "ES384", "RS256", "ML-DSA-44", "ML-DSA-65",
     await Refused("empty sub", "invalid_token", () => Verify(Token(claims: ("sub", ""))));
     await Refused("alg none", "algorithm_not_allowed", () => Verify(fake.Jwt(_ => [1], "none", "k1")));
     await Refused("alg not listed", "algorithm_not_allowed", () => Verify(fake.Jwt(sign, "HS256", "k1")));
+    await Refused("crit", "invalid_token", () => Verify(fake.Jwt(sign, "ES384", "k1", head: new() { ["crit"] = new[] { "x-unknown" } })));
+    await Refused("empty crit", "invalid_token", () => Verify(fake.Jwt(sign, "ES384", "k1", head: new() { ["crit"] = Array.Empty<string>() })));
     await Refused("alg against the key's", "invalid_key", () => Verify(fake.Jwt(sign, "RS256", "k1")));
     await Refused("two parts", "token_malformed", () => Verify("a.b"));
     await Refused("not base64url", "token_malformed", () => Verify("!!.??.##"));

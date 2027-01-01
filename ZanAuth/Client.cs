@@ -28,7 +28,7 @@ public sealed record ClientOptions
 /// <summary>Thread-safe client for a single ZanAuth issuer.</summary>
 public sealed class Client
 {
-    public const string Version = "2026.12.0";
+    public const string Version = "2026.12.1";
 
     public SignInClient SignIn { get; }
     public SessionClient Session { get; }

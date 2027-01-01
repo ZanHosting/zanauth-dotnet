@@ -105,6 +105,10 @@ public sealed class TokensClient
         {
             throw new TokenException("algorithm_not_allowed", "The issuer does not sign with this algorithm.");
         }
+        if (head.TryGetProperty("crit", out _))
+        {
+            throw new TokenException("invalid_token", "JWT header has critical extensions (crit), and this SDK supports none.");
+        }
         var typed = head.TryGetProperty("typ", out var typ) && typ.ValueKind != JsonValueKind.Null;
         var type = head.Text("typ")?.ToLowerInvariant();
         if (idToken)

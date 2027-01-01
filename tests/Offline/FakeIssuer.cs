@@ -122,9 +122,13 @@ sealed class FakeIssuer : HttpMessageHandler
     }
 
     /// <summary>Creates an access token by default; claims set to null are omitted.</summary>
-    public string Jwt(Func<byte[], byte[]> sign, string alg, string kid, string? typ = "at+jwt", Dictionary<string, object?>? claims = null)
+    public string Jwt(Func<byte[], byte[]> sign, string alg, string kid, string? typ = "at+jwt", Dictionary<string, object?>? claims = null, Dictionary<string, object?>? head = null)
     {
         var header = new Dictionary<string, object?> { ["alg"] = alg, ["kid"] = kid, ["typ"] = typ };
+        foreach (var (name, value) in head ?? [])
+        {
+            header[name] = value;
+        }
         var payload = new Dictionary<string, object?> { ["iss"] = Url, ["sub"] = "u1", ["aud"] = "api", ["iat"] = Now, ["exp"] = Now + 300 };
         foreach (var (name, value) in claims ?? [])
         {

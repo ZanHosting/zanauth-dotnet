@@ -4,7 +4,7 @@ This package is the official .NET SDK for [ZanAuth](https://zanauth.com). It hel
 
 Because ZanAuth implements standard OpenID Connect, you can connect with any OpenID Connect library and don't need to use this SDK. It is an optional, open-source shortcut that handles the parts that are easy to get wrong (such as PKCE, `state`, `nonce`, the `iss` callback check, local token verification, and sealed session cookies) so you don't have to build them yourself.
 
-This is version 2026.12.0.
+This is version 2026.12.1.
 
 ```sh
 dotnet add package ZanAuth

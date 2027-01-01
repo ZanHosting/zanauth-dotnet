@@ -53,10 +53,35 @@ static class WebSignIn
                         Page(response, 200, "<a href=\"/login\">Sign in</a>");
                         break;
                     }
-                    var current = client.Session.Open(cookies, keys);
+                    // A cookie this app cannot read, or a session that has ended, is removed, so the next visit starts over.
+                    Session current;
+                    try
+                    {
+                        current = client.Session.Open(cookies, keys);
+                    }
+                    catch (ZanAuthException)
+                    {
+                        Forget(response, SessionClient.SessionCookie);
+                        throw;
+                    }
                     if (current.AccessTokenExpiresAt <= DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 30 && current.RefreshToken is not null)
                     {
-                        current = await client.Session.RefreshAsync(current);
+                        try
+                        {
+                            current = await client.Session.RefreshAsync(current);
+                        }
+                        catch (ZanAuthException error)
+                        {
+                            // Only invalid_grant ends the session. After anything else, such as an outage, it stays and the next request tries again.
+                            if (error.OAuthError != "invalid_grant")
+                            {
+                                Console.Error.WriteLine($"Refresh failed: {error.Code} {error.OAuthError}: {error.Message}");
+                                Page(response, 503, "We couldn't refresh your session right now. Reload the page to try again.");
+                                break;
+                            }
+                            Forget(response, SessionClient.SessionCookie);
+                            throw;
+                        }
                         Keep(response, client.Session.Seal(current, keys), current.ExpiresAt);
                     }
                     var claims = await client.Tokens.VerifyAccessTokenAsync(current.AccessToken, Setting.Get("ZANAUTH_AUDIENCE"));
@@ -67,7 +92,6 @@ static class WebSignIn
         }
         catch (ZanAuthException error)
         {
-            Forget(response, SessionClient.SessionCookie);
             Page(response, 400, WebUtility.HtmlEncode($"{error.Code}: {error.Message}") + " <a href=\"/login\">Sign in again</a>");
         }
         response.Close();
