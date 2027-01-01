@@ -4,7 +4,7 @@ This package is the official .NET SDK for [ZanAuth](https://zanauth.com). It hel
 
 Because ZanAuth implements standard OpenID Connect, you can connect with any OpenID Connect library and don't need to use this SDK. It is an optional, open-source shortcut that handles the parts that are easy to get wrong (such as PKCE, `state`, `nonce`, the `iss` callback check, local token verification, and sealed session cookies) so you don't have to build them yourself.
 
-This is version 2026.12.2.
+This is version 2027.1.0.
 
 ```sh
 dotnet add package ZanAuth
@@ -103,7 +103,7 @@ The sealed cookie format is shared across every ZanAuth SDK. Stored sessions kee
 
 ## The client IP
 
-When your organization or app has the IP address check on, or a static key is limited to address ranges, ZanAuth needs the visitor's address, not your server's. Give it to `SignIn.FinishAsync`, `Session.RefreshAsync`, `Tokens.IntrospectAsync` and `Request.AuthenticateAsync` as `clientIp`, in an overload. Pass the address your server saw the request come from. If your app is behind a proxy or load balancer, use the address your own proxy recorded, and never a header that a visitor can set. Pass it when you finish the sign-in and at every refresh: an app that passes it only at the refresh can still sign out a user who has both IPv4 and IPv6. ZanAuth uses it only when your app has a client secret. Without the check, leave it out. A value that is not an IP address is refused with `invalid_config`. The examples leave it out, because on your own machine the address they see is `127.0.0.1`.
+When your organization or app has the IP address check on, or a static key is limited to address ranges, ZanAuth needs the visitor's address, not your server's. Give it to `SignIn.FinishAsync`, `Session.RefreshAsync`, `Tokens.IntrospectAsync` and `Request.AuthenticateAsync` as `clientIp`, in an overload. Pass the address your server saw the request come from. If your app is behind a proxy or load balancer, use the address your own proxy recorded, and never a header that a visitor can set. Pass it when you finish the sign-in and at every refresh: an app that passes it only at the refresh can still sign out a user who has both IPv4 and IPv6. ZanAuth uses it only when your app has a client secret. Without the check, leave it out. A value that is not an IP address is refused with `invalid_config`. The examples pass the address their server sees.
 
 ## Signing out without a confirmation prompt
 
@@ -127,7 +127,7 @@ Set `ZANAUTH_AUDIENCE` to your API's audience value, which is shown on that app'
 
 To see an API accept a machine's token, start the `protect-api` example and run the machine token example with `EXAMPLE_API_URL=http://localhost:8766/`; it sends the token there and prints the answer.
 
-The machine-token example signs with a key instead of the secret when `ZANAUTH_KEY_FILE` names one: an unencrypted PEM private key (the example signs with ES384, as .NET has no EdDSA). This makes the key and prints the public half, which you add to the machine in ZanAuth:
+The machine-token example signs with a key instead of the secret when `ZANAUTH_KEY_FILE` names one: an unencrypted PEM private key (the example signs with ES384, as .NET has no EdDSA). This makes the key and prints the public half, which you add to the machine in ZanAuth (adding a secret or a key to a machine takes the Credentials manager role):
 
 ```sh
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out machine-key.pem && openssl pkey -in machine-key.pem -pubout

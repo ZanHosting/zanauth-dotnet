@@ -38,7 +38,7 @@ static class WebSignIn
                     break;
                 case "/callback":
                     var pending = client.Session.OpenPending(cookies, keys);
-                    var session = await client.SignIn.FinishAsync(App + context.Request.RawUrl, pending);
+                    var session = await client.SignIn.FinishAsync(App + context.Request.RawUrl, pending, ClientIp(context.Request));
                     Forget(response, SessionClient.PendingCookie);
                     Keep(response, client.Session.Seal(session, keys), session.ExpiresAt);
                     response.Redirect(App + "/");
@@ -74,7 +74,7 @@ static class WebSignIn
                     {
                         try
                         {
-                            current = await client.Session.RefreshAsync(current);
+                            current = await client.Session.RefreshAsync(current, ClientIp(context.Request));
                         }
                         catch (ZanAuthException error)
                         {
@@ -101,6 +101,13 @@ static class WebSignIn
             Page(response, 400, WebUtility.HtmlEncode($"{error.Code}: {error.Message}") + " <a href=\"/login\">Sign in again</a>");
         }
         response.Close();
+    }
+
+    // The user's IP address, as this server saw the request come from. Behind a proxy or load balancer, use the address your own proxy recorded, and never a header that a visitor can set.
+    static string ClientIp(HttpListenerRequest request)
+    {
+        // A link-local IPv6 address is written with its network interface after a %, which is no part of the address.
+        return request.RemoteEndPoint.Address.ToString().Split('%')[0];
     }
 
     static void Cookie(HttpListenerResponse response, string name, string value, long seconds)

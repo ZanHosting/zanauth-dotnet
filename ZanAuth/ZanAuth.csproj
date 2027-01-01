@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageId>ZanAuth</PackageId>
-    <Version>2026.12.2</Version>
+    <Version>2027.1.0</Version>
     <Authors>ZanHosting Corporation</Authors>
     <Description>Official ZanAuth SDK for .NET: OAuth 2.0 sign-in with PKCE, local token verification, machine tokens, and the ZanAuth API using only the .NET standard library.</Description>
     <PackageTags>zanauth;oauth;oidc;openid-connect;authentication;pkce;jwt;sign-in</PackageTags>

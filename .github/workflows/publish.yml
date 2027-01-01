@@ -1,4 +1,4 @@
-# Publishes ZanAuth to nuget.org when a version tag such as v2026.12.2 is pushed.
+# Publishes ZanAuth to nuget.org when a version tag such as v2027.1.0 is pushed.
 # No stored token: nuget.org's trusted publishing swaps this run's identity for a short-lived key.
 # Set up once on nuget.org: add a trusted publishing policy for this repository and this file
 # (publish.yml). The nuget.org user name below is the one that owns the package; it is not a secret.
