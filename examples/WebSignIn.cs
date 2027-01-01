@@ -44,6 +44,12 @@ static class WebSignIn
                     response.Redirect(App + "/");
                     break;
                 case "/logout":
+                    // Only this app's own form signs out: another site's link is a GET, and its POST brings no SameSite=Lax cookie.
+                    if (context.Request.HttpMethod != "POST" || !cookies.ContainsKey(SessionClient.SessionCookie))
+                    {
+                        response.Redirect(App + "/");
+                        break;
+                    }
                     Forget(response, SessionClient.SessionCookie);
                     response.Redirect(await client.SignOut.UrlAsync(returnTo: App + "/"));
                     break;
@@ -86,7 +92,7 @@ static class WebSignIn
                     }
                     var claims = await client.Tokens.VerifyAccessTokenAsync(current.AccessToken, Setting.Get("ZANAUTH_AUDIENCE"));
                     Page(response, 200, $"Signed in as {WebUtility.HtmlEncode(claims.Subject)}. "
-                        + $"<a href=\"{WebUtility.HtmlEncode(await client.Account.UrlAsync())}\">Account</a> <a href=\"/logout\">Sign out</a>");
+                        + $"<a href=\"{WebUtility.HtmlEncode(await client.Account.UrlAsync())}\">Account</a> <form method=\"post\" action=\"/logout\"><button>Sign out</button></form>");
                     break;
             }
         }

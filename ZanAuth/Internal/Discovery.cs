@@ -6,8 +6,9 @@ namespace ZanAuth;
 
 /// <summary>
 /// Caches discovery metadata and JWKS keys for at most 10 minutes so keys removed from ZanAuth stop
-/// being accepted promptly. A failed fetch keeps serving the cached copy and retries after a one-minute
-/// cooldown. An unknown <c>kid</c> triggers an early JWKS refetch, also rate-limited to once per minute.
+/// being accepted promptly. A failed fetch keeps serving the cached copy until 24 hours after its last good
+/// read, and retries after a one-minute cooldown. An unknown <c>kid</c> triggers an early JWKS refetch,
+/// also rate-limited to once per minute.
 /// Only one caller fetches at a time; concurrent callers use the cached copy and wait only when no usable
 /// value is cached.
 /// </summary>
@@ -15,6 +16,8 @@ internal sealed class Discovery(string issuer, Http http, ICache cache, Func<lon
 {
     private const long MaxAge = 600;
     private const long Retry = 60;
+    // A copy this long after its last good read counts as missing.
+    private const long Kept = 86400;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> locks = new();
 
     public Task<JsonElement> DocumentAsync(CancellationToken cancel) => CachedAsync("discovery", ReadDocumentAsync, false, cancel);
@@ -48,6 +51,8 @@ internal sealed class Discovery(string issuer, Http http, ICache cache, Func<lon
     private static JsonElement? Value(JsonObject entry) =>
         entry["value"] is JsonObject value ? Json.Object(value.ToJsonString()) : null;
 
+    private bool Usable(JsonObject entry) => clock() - Number(entry, "read_at") < Kept;
+
     private bool Fresh(JsonObject entry)
     {
         var age = clock() - Number(entry, "read_at");
@@ -68,7 +73,7 @@ internal sealed class Discovery(string issuer, Http http, ICache cache, Func<lon
             return value.Value;
         }
         var turn = locks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
-        if (value is null || early)
+        if (value is null || !Usable(entry) || early)
         {
             await turn.WaitAsync(cancel).ConfigureAwait(false);
         }
@@ -103,7 +108,7 @@ internal sealed class Discovery(string issuer, Http http, ICache cache, Func<lon
                 }
                 cache.Set(key, entry.ToJsonString());
             }
-            return Value(entry) ?? throw Failure(entry);
+            return (Usable(entry) ? Value(entry) : null) ?? throw Failure(entry);
         }
         finally
         {

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -61,6 +62,10 @@ public sealed class SignInClient
                 fields[name] = value;
             }
         }
+        if (!string.IsNullOrEmpty(options.InviteKey))
+        {
+            fields["za_invite_key"] = options.InviteKey;
+        }
         return new SignInStart { Url = Http.WithQuery(endpoint, fields), Pending = pending };
     }
 
@@ -99,8 +104,19 @@ public sealed class SignInClient
     }
 
     /// <param name="callbackUrl">Full URL ZanAuth redirected the user back to.</param>
-    public async Task<Session> FinishAsync(string callbackUrl, PendingSignIn pending, CancellationToken cancel = default)
+    public Task<Session> FinishAsync(string callbackUrl, PendingSignIn pending, CancellationToken cancel = default) =>
+        FinishAsync(callbackUrl, pending, null, cancel);
+
+    /// <summary>
+    /// The same, telling ZanAuth the visitor's address. Send it when the IP address check is on. A null
+    /// <paramref name="clientIp"/> sends none.
+    /// </summary>
+    [OverloadResolutionPriority(-1)]
+    public async Task<Session> FinishAsync(
+        string callbackUrl, PendingSignIn pending, string? clientIp, CancellationToken cancel = default)
     {
+        var form = new Dictionary<string, string>();
+        TokensClient.AddClientIp(form, clientIp);
         if (clock() >= pending.ExpiresAt)
         {
             throw new CallbackException("pending_expired", "The sign-in took too long. Start it again.");
@@ -128,13 +144,11 @@ public sealed class SignInClient
         {
             throw new CallbackException("invalid_callback", "Callback URL is missing 'code'.");
         }
-        var data = await grant.RequestAsync(new()
-        {
-            ["grant_type"] = "authorization_code",
-            ["code"] = code,
-            ["redirect_uri"] = pending.RedirectUri,
-            ["code_verifier"] = pending.CodeVerifier,
-        }, cancel).ConfigureAwait(false);
+        form["grant_type"] = "authorization_code";
+        form["code"] = code;
+        form["redirect_uri"] = pending.RedirectUri;
+        form["code_verifier"] = pending.CodeVerifier;
+        var data = await grant.RequestAsync(form, cancel).ConfigureAwait(false);
         Claims? claims = null;
         if (data.Text("id_token") is { Length: > 0 } idToken)
         {

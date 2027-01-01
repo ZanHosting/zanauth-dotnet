@@ -23,12 +23,14 @@ public sealed record ClientOptions
     /// token could be forwarded to another host.
     /// </summary>
     public HttpMessageHandler? Handler { get; init; }
+
+    public override string ToString() => $"ClientOptions {{ ApiUrl = {ApiUrl}, Timeout = {Timeout} }}";
 }
 
 /// <summary>Thread-safe client for a single ZanAuth issuer.</summary>
 public sealed class Client
 {
-    public const string Version = "2026.12.1";
+    public const string Version = "2026.12.2";
 
     public SignInClient SignIn { get; }
     public SessionClient Session { get; }

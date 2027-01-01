@@ -1,6 +1,10 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace ZanAuth;
 
@@ -8,6 +12,9 @@ namespace ZanAuth;
 public sealed class TokensClient
 {
     private const long ClockLeewaySeconds = 30;
+
+    private static readonly Regex Ipv4 = new(@"^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\z");
+    private static readonly Regex Ipv6Characters = new(@"^[0-9A-Fa-f.]*:[0-9A-Fa-f:.]*\z");
 
     private readonly string issuer;
     private readonly ClientAuth auth;
@@ -56,13 +63,22 @@ public sealed class TokensClient
     }
 
     /// <summary>Introspects a static API key with ZanAuth (RFC 7662). Makes a network request.</summary>
-    public async Task<Introspection> IntrospectAsync(string staticKey, CancellationToken cancel = default)
+    public Task<Introspection> IntrospectAsync(string staticKey, CancellationToken cancel = default) =>
+        IntrospectAsync(staticKey, null, cancel);
+
+    /// <summary>
+    /// Introspects a static API key, telling ZanAuth the address it was presented from, for a key limited
+    /// to address ranges. A null <paramref name="clientIp"/> sends none.
+    /// </summary>
+    [OverloadResolutionPriority(-1)]
+    public async Task<Introspection> IntrospectAsync(string staticKey, string? clientIp, CancellationToken cancel = default)
     {
+        var form = new Dictionary<string, string> { ["token"] = staticKey };
+        AddClientIp(form, clientIp);
         if (!auth.Confidential)
         {
             throw new ConfigException("missing_credential", "Introspection needs the app's credential.");
         }
-        var form = new Dictionary<string, string> { ["token"] = staticKey };
         // A client assertion always targets the token endpoint, even when calling introspection.
         var headers = auth.Apply(await discovery.EndpointAsync("token_endpoint", cancel).ConfigureAwait(false), form);
         var endpoint = await discovery.EndpointAsync("introspection_endpoint", cancel).ConfigureAwait(false);
@@ -76,6 +92,23 @@ public sealed class TokensClient
             ExpiresAt = data.Whole("exp"),
             Raw = data,
         };
+    }
+
+    /// <summary>Adds the form field that carries the visitor's address to ZanAuth, if there is one.</summary>
+    internal static void AddClientIp(Dictionary<string, string> form, string? clientIp)
+    {
+        if (clientIp is null)
+        {
+            return;
+        }
+        // IPAddress also reads short forms such as "1", so an IPv4 address must be four numbers.
+        if (!Ipv4.IsMatch(clientIp)
+            && !(Ipv6Characters.IsMatch(clientIp) && IPAddress.TryParse(clientIp, out var address)
+                && address.AddressFamily == AddressFamily.InterNetworkV6))
+        {
+            throw new ConfigException("invalid_config", "The client IP is not an IP address.");
+        }
+        form["za_client_ip"] = clientIp;
     }
 
     private static JsonElement? Object(string part) => Json.FromBase64Url(part) is { } bytes ? Json.Object(bytes) : null;

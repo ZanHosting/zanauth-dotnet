@@ -1065,6 +1065,9 @@ public sealed class GalaxiesSolarSystemsTeamApi
         this.transport = transport;
     }
 
+    public Task<JsonElement?> DeleteRoleInviteAsync(string galaxyId, string solarSystemId, string roleInviteId, CallOptions? options = null, CancellationToken cancel = default) =>
+        transport.RequestAsync("DELETE", "/galaxies/" + ApiTransport.Segment(galaxyId) + "/solar_systems/" + ApiTransport.Segment(solarSystemId) + "/team/role_invites/" + ApiTransport.Segment(roleInviteId), null, options, false, cancel);
+
     public Task<JsonElement?> GetAsync(string galaxyId, string solarSystemId, string beingId, CallOptions? options = null, CancellationToken cancel = default) =>
         transport.RequestAsync("GET", "/galaxies/" + ApiTransport.Segment(galaxyId) + "/solar_systems/" + ApiTransport.Segment(solarSystemId) + "/team/" + ApiTransport.Segment(beingId), null, options, false, cancel);
 
@@ -1246,6 +1249,9 @@ public sealed class GalaxiesTeamApi
     {
         this.transport = transport;
     }
+
+    public Task<JsonElement?> DeleteRoleInviteAsync(string galaxyId, string roleInviteId, CallOptions? options = null, CancellationToken cancel = default) =>
+        transport.RequestAsync("DELETE", "/galaxies/" + ApiTransport.Segment(galaxyId) + "/team/role_invites/" + ApiTransport.Segment(roleInviteId), null, options, false, cancel);
 
     public Task<JsonElement?> GetAsync(string galaxyId, string beingId, CallOptions? options = null, CancellationToken cancel = default) =>
         transport.RequestAsync("GET", "/galaxies/" + ApiTransport.Segment(galaxyId) + "/team/" + ApiTransport.Segment(beingId), null, options, false, cancel);

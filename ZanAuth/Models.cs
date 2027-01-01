@@ -71,6 +71,9 @@ public sealed record SignInStart
 {
     public required string Url { get; init; }
     public required PendingSignIn Pending { get; init; }
+
+    // The address's query holds state, nonce and any login hint.
+    public override string ToString() => $"SignInStart {{ Url = {Url.Split('?')[0]}, Pending = {Pending} }}";
 }
 
 /// <summary>Set every cookie in <c>Cookies</c> and clear every name in <c>Clear</c>.</summary>
@@ -89,6 +92,9 @@ public sealed record SignInOptions
     public string? LoginHint { get; init; }
     public string? UiLocales { get; init; }
     public string? Resource { get; init; }
+
+    /// <summary>The invite's key, from the <c>za_invite_key</c> in the address of the app's start page.</summary>
+    public string? InviteKey { get; init; }
 
     /// <summary>Additional authorization parameters. A name the SDK sets itself is refused.</summary>
     public IReadOnlyDictionary<string, string> ExtraParameters { get; init; } = new Dictionary<string, string>();

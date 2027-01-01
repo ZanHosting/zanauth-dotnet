@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -87,14 +88,25 @@ public sealed class SessionClient
     }
 
     /// <summary>Exchanges the session's refresh token for fresh tokens (refresh tokens rotate on use).</summary>
-    public async Task<Session> RefreshAsync(Session session, CancellationToken cancel = default)
+    public Task<Session> RefreshAsync(Session session, CancellationToken cancel = default) =>
+        RefreshAsync(session, null, cancel);
+
+    /// <summary>
+    /// Refreshes, telling ZanAuth the visitor's address, which it needs when the IP address check is on.
+    /// A null <paramref name="clientIp"/> sends none.
+    /// </summary>
+    [OverloadResolutionPriority(-1)]
+    public async Task<Session> RefreshAsync(Session session, string? clientIp, CancellationToken cancel = default)
     {
+        var form = new Dictionary<string, string>();
+        TokensClient.AddClientIp(form, clientIp);
         if (string.IsNullOrEmpty(session.RefreshToken))
         {
             throw new SessionException("invalid_session", "The session has no refresh token.");
         }
-        var data = await grant.RequestAsync(
-            new() { ["grant_type"] = "refresh_token", ["refresh_token"] = session.RefreshToken }, cancel).ConfigureAwait(false);
+        form["grant_type"] = "refresh_token";
+        form["refresh_token"] = session.RefreshToken;
+        var data = await grant.RequestAsync(form, cancel).ConfigureAwait(false);
         Claims? claims = null;
         if (data.Text("id_token") is { Length: > 0 } idToken)
         {

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace ZanAuth;
 
 /// <summary>
@@ -19,9 +21,19 @@ public sealed class RequestClient
     /// are configured. JWTs are verified locally; any other Bearer value is treated as a static API key and
     /// introspected with ZanAuth when this client has a credential.
     /// </summary>
-    public async Task<AuthResult> AuthenticateAsync(
+    public Task<AuthResult> AuthenticateAsync(
         Func<string, string?> header, string audience, IReadOnlyList<byte[]>? sessionKeys = null,
-        string cookieName = SessionClient.SessionCookie, CancellationToken cancel = default)
+        string cookieName = SessionClient.SessionCookie, CancellationToken cancel = default) =>
+        AuthenticateAsync(header, audience, sessionKeys, cookieName, null, cancel);
+
+    /// <summary>
+    /// The same, telling ZanAuth the visitor's address, for a static key limited to address ranges.
+    /// <paramref name="sessionKeys"/> and <paramref name="clientIp"/> may be null.
+    /// </summary>
+    [OverloadResolutionPriority(-1)]
+    public async Task<AuthResult> AuthenticateAsync(
+        Func<string, string?> header, string audience, IReadOnlyList<byte[]>? sessionKeys,
+        string cookieName, string? clientIp, CancellationToken cancel = default)
     {
         if (string.IsNullOrEmpty(audience))
         {
@@ -29,6 +41,7 @@ public sealed class RequestClient
         }
         try
         {
+            TokensClient.AddClientIp([], clientIp);
             if (header("Authorization") is { Length: > 0 } authorization)
             {
                 var parts = authorization.Trim().Split(' ', 2);
@@ -45,7 +58,7 @@ public sealed class RequestClient
                         Token = token,
                     };
                 }
-                var found = await tokens.IntrospectAsync(token, cancel).ConfigureAwait(false);
+                var found = await tokens.IntrospectAsync(token, clientIp, cancel).ConfigureAwait(false);
                 if (!found.Active)
                 {
                     return new SignedOut { Code = "invalid_token", Reason = "The key is not active." };

@@ -4,7 +4,7 @@ This package is the official .NET SDK for [ZanAuth](https://zanauth.com). It hel
 
 Because ZanAuth implements standard OpenID Connect, you can connect with any OpenID Connect library and don't need to use this SDK. It is an optional, open-source shortcut that handles the parts that are easy to get wrong (such as PKCE, `state`, `nonce`, the `iss` callback check, local token verification, and sealed session cookies) so you don't have to build them yourself.
 
-This is version 2026.12.1.
+This is version 2026.12.2.
 
 ```sh
 dotnet add package ZanAuth
@@ -54,26 +54,27 @@ Create a single client instance and share it across your application. Because `i
 | `Api` | Customer-area API, such as `client.Api.Galaxies.SolarSystems.Planets.ListAsync(galaxyId, solarSystemId)` |
 | `Account` | `UrlAsync()` |
 
-`SignInOptions` has `Scopes` (a list, `openid profile email` by default), `Prompt`, `LoginHint`, `UiLocales`, `Resource` and `ExtraParameters` (more authorization parameters, by name). An extra parameter with a name the SDK sets itself is refused with `invalid_config`.
+`SignInOptions` has `Scopes` (a list, `openid profile email` by default), `Prompt`, `LoginHint`, `UiLocales`, `Resource`, `InviteKey` (sent as `za_invite_key`) and `ExtraParameters` (more authorization parameters, by name). An extra parameter with a name the SDK sets itself is refused with `invalid_config`.
 
 `Request.AuthenticateAsync` takes a lookup function that maps a header name to its value, such as `name => context.Request.Headers[name]` with `HttpListener`, or `name => request.Headers[name].FirstOrDefault()` in ASP.NET Core.
 
-Discovery metadata and signing keys are cached for up to 10 minutes. If ZanAuth is temporarily unreachable, the SDK continues serving the cached copy. The default cache lives in memory. If you implement `ICache` to store cached data elsewhere, make sure only your application can write to that store, because anyone who can modify cached keys controls which keys your app trusts.
+Discovery metadata and signing keys are cached for up to 10 minutes. If ZanAuth is temporarily unreachable, the SDK keeps using the cached copy for up to 24 hours after it last read it. After that it refuses tokens until it can read ZanAuth's keys again. The default cache lives in memory. If you implement `ICache` to store cached data elsewhere, make sure only your application can write to that store, because anyone who can modify cached keys controls which keys your app trusts.
 
 Anything marked as internal may change at any time.
 
 ## ZanAuth-initiated sign-in
 
-If your app registers an `initiate_login_uri`, ZanAuth can initiate sign-in by redirecting the user to that URL with `iss` and `login_hint` query parameters:
+If your app registers an `initiate_login_uri`, ZanAuth can initiate sign-in by redirecting the user to that URL with `iss` and `login_hint` query parameters. An invite link also leads there and carries `za_invite_key`. Pass it on, or the invited user can't sign up.
 
 ```csharp
 var clients = new Dictionary<string, Client> { [firstIssuer] = first, [secondIssuer] = second };
 var start = await SignInClient.StartFromInitiateLoginAsync(
-    request.Query["iss"], request.Query["login_hint"], clients.GetValueOrDefault, redirectUri);
+    request.Query["iss"], request.Query["login_hint"], clients.GetValueOrDefault, redirectUri,
+    new SignInOptions { InviteKey = request.Query["za_invite_key"] });
 // Seal start.Pending and redirect to start.Url, just like after client.SignIn.StartAsync.
 ```
 
-You can also pass `SignInOptions`. If no client matches the issuer, the method throws a `CallbackException` with `Code` set to `unknown_issuer` without sending any network request. Issuer URLs are compared verbatim, except that a single trailing slash is ignored.
+`SignInOptions` is optional. If no client matches the issuer, the method throws a `CallbackException` with `Code` set to `unknown_issuer` without sending any network request. Issuer URLs are compared verbatim, except that a single trailing slash is ignored.
 
 ## Errors
 
@@ -99,6 +100,10 @@ catch (HttpException error) when (error.Status == 422)
 The sealed cookie format is shared across every ZanAuth SDK. Stored sessions keep the tokens along with the user's subject and issuer rather than the raw ID token; `FinishAsync` and `RefreshAsync` return the ID token's claims on `session.Claims`.
 
 `Session.Open` refuses a session cookie whose time has passed with `Code` `token_expired`. `Session.OpenPending` and `SignIn.FinishAsync` refuse a pending sign-in whose time has passed with `pending_expired`; start the sign-in again.
+
+## The client IP
+
+When your organization or app has the IP address check on, or a static key is limited to address ranges, ZanAuth needs the visitor's address, not your server's. Give it to `SignIn.FinishAsync`, `Session.RefreshAsync`, `Tokens.IntrospectAsync` and `Request.AuthenticateAsync` as `clientIp`, in an overload. Pass the address your server saw the request come from. If your app is behind a proxy or load balancer, use the address your own proxy recorded, and never a header that a visitor can set. Pass it when you finish the sign-in and at every refresh: an app that passes it only at the refresh can still sign out a user who has both IPv4 and IPv6. ZanAuth uses it only when your app has a client secret. Without the check, leave it out. A value that is not an IP address is refused with `invalid_config`. The examples leave it out, because on your own machine the address they see is `127.0.0.1`.
 
 ## Signing out without a confirmation prompt
 

@@ -2,6 +2,16 @@
 
 All notable changes to this package are documented here. Versions follow [Calendar Versioning](https://calver.org): year, month, and a number that counts up within the month.
 
+## 2026.12.2
+
+- The sign-in options take `InviteKey`, the `za_invite_key` of an invite link, so that an invited user can sign up.
+- The customer area takes back a role invite to a team: `Team.DeleteRoleInviteAsync`, for a galaxy and for a solar system.
+- `SignIn.FinishAsync`, `Session.RefreshAsync`, `Tokens.IntrospectAsync` and `Request.AuthenticateAsync` take an optional client IP. Send it when the IP address check is on or a static key is limited to address ranges; without it, refreshing a session or checking such a key fails from another address.
+- The cached discovery document and signing keys are used for at most 24 hours after the last successful read. An app that hasn't been able to read ZanAuth's keys for 24 hours refuses tokens until it can.
+- Printing `ClientOptions` leaves out the client secret.
+- Printing a `SignInStart` leaves out `state`, `nonce` and the login hint.
+- The web sign-in example signs out only on a POST from its own page.
+
 ## 2026.12.1
 
 - A token whose header has `crit` is refused, as RFC 7515 requires.

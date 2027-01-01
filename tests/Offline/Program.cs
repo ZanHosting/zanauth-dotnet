@@ -139,6 +139,34 @@ foreach (var alg in new[] { "ES256", "ES384", "RS256", "ML-DSA-44", "ML-DSA-65",
     fake.Keys.Clear();
     await Refused("a removed key stops being trusted", "unknown_key_id", Verify);
 
+    // The kept keys' end: 24 hours after the last good read, refused until the next good one.
+    var (gone, old) = Setup();
+    var oldSign = gone.AddKey("ES256", "k1");
+    Task Kept() => old.Tokens.VerifyAccessTokenAsync(gone.Jwt(oldSign, "ES256", "k1"), "api");
+    await Kept();
+    gone.Down = true;
+    gone.Now += 86399;
+    await Kept();
+    gone.Now += 1;
+    var refusedOld = "";
+    try { await Kept(); }
+    catch (ZanAuthException error) { refusedOld = error.Code; }
+    Check("a day after the last good read", refusedOld.Length > 0, refusedOld);
+    gone.Down = false;
+    gone.Now += 61;
+    await Kept();
+
+    // Printing leaves the secret, state, nonce and the login hint out.
+    var options = new ClientOptions { ClientSecret = "secret-not-to-be-seen" };
+    Check("printed options hold no secret", !options.ToString().Contains("not-to-be-seen"), options.ToString());
+    var started = await old.SignIn.StartAsync("https://app.example/callback", new SignInOptions { LoginHint = "hint-not-to-be-seen" });
+    Check("a printed sign-in start", !$"{started}".Contains("not-to-be-seen") && !$"{started}".Contains(started.Pending.State)
+        && !$"{started}".Contains(started.Pending.Nonce), $"{started}");
+    var overHttp = "";
+    try { _ = new Client(FakeIssuer.Url, "app", options with { ApiUrl = "http://example.com" }); }
+    catch (ZanAuthException error) { overHttp = error.Code; }
+    Check("api over plain http elsewhere", overHttp == "invalid_config", overHttp);
+
     var (down, unreached) = Setup();
     down.Down = true;
     await Refused("unreachable", "network_error", () => unreached.Account.UrlAsync());
@@ -181,6 +209,20 @@ await Refused("no client id", "invalid_config", () => Task.FromResult(new Client
         Check($"initiate login from {iss}", begun.Url.Contains("login_hint=a%40b.test") && begun.Url.Contains("scope=openid&")
             && begun.Url.Contains("state=" + begun.Pending.State) && begun.Url.Contains("nonce=" + begun.Pending.Nonce)
             && begun.Url.Contains("code_challenge_method=S256"), begun.Url);
+    }
+    var invited = new SignInOptions { InviteKey = "inv-1", ExtraParameters = new Dictionary<string, string> { ["za_invite_key"] = "extra" } };
+    foreach (var hint in new[] { "a@b.test", null })
+    {
+        var sent = await SignInClient.StartFromInitiateLoginAsync(FakeIssuer.Url, hint, mapped, Redirect, invited);
+        Check($"initiate login passes the invite on, hint {hint is not null}, before an extra one",
+            sent.Url.Contains("za_invite_key=inv-1") && !sent.Url.Contains("za_invite_key=extra"), sent.Url);
+    }
+    var empty = await SignInClient.StartFromInitiateLoginAsync(FakeIssuer.Url, null, mapped, Redirect, invited with { InviteKey = "" });
+    Check("an empty invite key leaves an extra one", empty.Url.Contains("za_invite_key=extra"));
+    foreach (var none in new[] { null, "" })
+    {
+        var without = await SignInClient.StartFromInitiateLoginAsync(FakeIssuer.Url, null, mapped, Redirect, new SignInOptions { InviteKey = none });
+        Check("no invite key, none sent", !without.Url.Contains("za_invite_key"));
     }
     var slashed = new Dictionary<string, Client> { [FakeIssuer.Url + "/"] = client };
     var plain = await SignInClient.StartFromInitiateLoginAsync(FakeIssuer.Url, null, slashed.GetValueOrDefault, Redirect, options);
@@ -245,6 +287,15 @@ await Refused("no client id", "invalid_config", () => Task.FromResult(new Client
     var session = await Finish(good);
     Check("session", session is { RefreshToken: "r1", Subject: "being", Issuer: FakeIssuer.Url } && session.ExpiresAt == fake.Now + 3600
         && session.AccessTokenExpiresAt == fake.Now + 300 && session.Claims?.Subject == "being");
+    var address = "https://app.example/cb?" + good;
+    await client.SignIn.FinishAsync(address, pending, "203.0.113.7");
+    var exchanged = fake.Asked.Last(one => one.Path == "/token").Body;
+    Check("finish sends the client IP", exchanged.Contains("za_client_ip=203.0.113.7") && exchanged.Contains("grant_type=authorization_code"));
+    await client.SignIn.FinishAsync(address, pending, default);
+    Check("finish without a client IP, no field", !fake.Asked.Last(one => one.Path == "/token").Body.Contains("za_client_ip"));
+    var exchanges = fake.Count("/token");
+    await Refused("finish, bad client IP", "invalid_config", () => client.SignIn.FinishAsync(address, pending, "example.com"));
+    Check("a bad client IP at finish sends nothing", fake.Count("/token") == exchanges);
     var asked = fake.Asked.Last(one => one.Path == "/token");
     Check("code grant", asked.Body.Contains("grant_type=authorization_code") && asked.Body.Contains("code_verifier=" + pending.CodeVerifier)
         && asked.Headers["Authorization"] == "Basic " + Convert.ToBase64String("app-1:s3cret"u8));
@@ -360,6 +411,36 @@ await Refused("no client id", "invalid_config", () => Task.FromResult(new Client
     Check("static key for another audience", await Who("Bearer zk_1") is SignedOut { Code: "invalid_audience" });
     fake.Routes["/introspect"] = () => FakeIssuer.Answer(200, "{\"active\":true,\"sub\":\"machine\",\"client_id\":\"c\",\"scope\":\"a b\",\"exp\":42}");
     Check("introspection fields", await client.Tokens.IntrospectAsync("zk_1") is { Active: true, Subject: "machine", ClientId: "c", Scope: "a b", ExpiresAt: 42 });
+    string Sent(string path) => fake.Asked.Last(one => one.Path == path).Body;
+    var named = new Dictionary<string, string> { ["Authorization"] = "Bearer zk_1" };
+    foreach (var ip in new[] { "203.0.113.7", "2001:db8::7", "::ffff:203.0.113.7" })
+    {
+        var field = "za_client_ip=" + Uri.EscapeDataString(ip);
+        await client.Tokens.IntrospectAsync("zk_1", ip);
+        Check("introspect sends " + ip, Sent("/introspect").Contains(field) && Sent("/introspect").Contains("token=zk_1"));
+        await client.Request.AuthenticateAsync(named.GetValueOrDefault, "api", null, SessionClient.SessionCookie, ip);
+        Check("authenticate sends " + ip, Sent("/introspect").Contains(field));
+    }
+    await client.Tokens.IntrospectAsync("zk_1", default);
+    Check("no client IP, no field", !Sent("/introspect").Contains("za_client_ip"));
+    var held = new Session { AccessToken = "a", AccessTokenExpiresAt = 1, RefreshToken = "r", ExpiresAt = fake.Now + 900 };
+    var before = fake.Asked.Count;
+    foreach (var ip in new[] { "", "example.com", "192.0.2.0/24", "1", "010.0.0.1", "256.1.1.1", "[::1]", "fe80::1%eth0", "1.2.3.4, 5.6.7.8", "1.2.3.4\n", "::g", "1:2" })
+    {
+        await Refused("introspect, client IP " + ip, "invalid_config", () => client.Tokens.IntrospectAsync("zk_1", ip));
+        await Refused("refresh, client IP " + ip, "invalid_config", () => client.Session.RefreshAsync(held, ip));
+        var refused = await client.Request.AuthenticateAsync(named.GetValueOrDefault, "api", null, SessionClient.SessionCookie, ip);
+        Check("authenticate, client IP " + ip, refused is SignedOut { Code: "invalid_config" });
+    }
+    Check("a bad client IP sends nothing", fake.Asked.Count == before);
+    var kept = fake.Token;
+    fake.Routes["/token"] = () => FakeIssuer.Answer(200, System.Text.Json.JsonSerializer.Serialize(fake.Token));
+    fake.Token = new() { ["access_token"] = "a2", ["expires_in"] = 300, ["za_session_exp"] = fake.Now + 900 };
+    await client.Session.RefreshAsync(held, "203.0.113.7");
+    Check("refresh sends the client IP", Sent("/token").Contains("za_client_ip=203.0.113.7") && Sent("/token").Contains("refresh_token=r"));
+    await client.Session.RefreshAsync(held, default);
+    Check("refresh without a client IP, no field", !Sent("/token").Contains("za_client_ip"));
+    fake.Token = kept;
     fake.Routes["/introspect"] = () => FakeIssuer.Answer(200, "{\"active\":false}");
     Check("inactive static key", await Who("Bearer zk_1") is SignedOut { Code: "invalid_token" });
 }
